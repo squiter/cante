@@ -123,6 +123,7 @@ In click-through mode, the overlay ignores mouse events, so the close button and
 Clicking the `♪` icon in the macOS menu bar lets you control Cante without touching the terminal:
 
 - **Show / Hide Overlay** — toggle the lyrics window without stopping playback sync.
+- **Center Horizontally** — align the overlay to the horizontal center of its current display while keeping its vertical position.
 - **Theme** — switch live between `Glass Dark`, `Glass Light`, `Solid Dark`, `Solid Light`, and `Clear` (text-only with shadow).
 - **Size** — resize live between `Small`, `Medium`, and `Large`.
 - **Single-Line Mode**, **Text Shadow**, **Click-Through** — toggle readability and interaction modes live.

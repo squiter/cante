@@ -7,6 +7,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let isOverlayVisible: () -> Bool
         let currentConfig: () -> OverlayConfig
         let toggleOverlay: () -> Void
+        let centerHorizontally: () -> Void
         let selectTheme: (OverlayTheme) -> Void
         let selectSize: (OverlaySize) -> Void
         let toggleSingleLine: () -> Void
@@ -92,6 +93,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         toggleItem.target = self
         menu.addItem(toggleItem)
         self.toggleOverlayItem = toggleItem
+
+        let centerItem = NSMenuItem(
+            title: "Center Horizontally",
+            action: #selector(handleCenterHorizontally),
+            keyEquivalent: ""
+        )
+        centerItem.target = self
+        menu.addItem(centerItem)
 
         menu.addItem(.separator())
 
@@ -189,6 +198,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func handleToggleOverlay() {
         callbacks.toggleOverlay()
+    }
+
+    @objc private func handleCenterHorizontally() {
+        callbacks.centerHorizontally()
     }
 
     @objc private func handleSelectTheme(_ sender: NSMenuItem) {

@@ -84,6 +84,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
                 isOverlayVisible: { [weak self] in self?.isOverlayVisible ?? false },
                 currentConfig: { [weak self] in self?.config ?? .defaults },
                 toggleOverlay: { [weak self] in self?.toggleOverlayVisibility() },
+                centerHorizontally: { [weak self] in self?.centerOverlayHorizontally() },
                 selectTheme: { [weak self] theme in
                     self?.updateConfig { $0.theme = theme }
                 },
@@ -117,6 +118,19 @@ final class OverlayController: NSObject, NSApplicationDelegate {
 
     private func toggleOverlayVisibility() {
         setOverlayVisible(!isOverlayVisible)
+    }
+
+    private func centerOverlayHorizontally() {
+        guard let window else {
+            return
+        }
+
+        let visibleFrame = window.screen?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        var frame = window.frame
+        frame.origin.x = round(visibleFrame.midX - frame.width / 2)
+        window.setFrame(frame, display: true, animate: true)
     }
 
     private func setOverlayVisible(_ visible: Bool) {

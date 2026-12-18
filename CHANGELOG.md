@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-18
+
+### Added
+
+- **Center Horizontally** action in the menu bar to center the overlay horizontally on its current monitor without changing its vertical position.
+
 ## [0.5.0] - 2026-12-18
 
 ### Added
