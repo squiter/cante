@@ -1,4 +1,5 @@
 import AppKit
+import CanteCore
 import Foundation
 
 struct OverlayMessage: Decodable {
@@ -9,300 +10,14 @@ struct OverlayMessage: Decodable {
     let artist: String?
 }
 
-final class LyricsView: NSVisualEffectView {
-    private let textLabel = NSTextField(labelWithString: "Cante")
-    private let subtitleLabel = NSTextField(labelWithString: "Loading your lyrics")
-    private let closeButton = NSButton(title: "x", target: nil, action: nil)
-    private let opaqueBackingView = NSView()
-    private let config: OverlayConfig
-    private var loadingTimer: Timer?
-    private var dimTimer: Timer?
-    private var loadingStep = 0
-    private var loadingTitleStem: String?
-
-    private var scale: CGFloat { config.size.scale }
-    private var titleFontSize: CGFloat { 34 * scale }
-    private var subtitleFontSize: CGFloat { 14 * scale }
-    private var topPadding: CGFloat { 22 * scale }
-    private var bottomPadding: CGFloat { 18 * scale }
-    private var leadingPadding: CGFloat { 28 * scale }
-    private var trailingPadding: CGFloat { 58 * scale }
-    private var labelGap: CGFloat { 8 * scale }
-    private var cornerRadius: CGFloat { 18 * scale }
-    private var closeButtonSize: CGFloat { 24 * scale }
-    private var closeButtonOffset: CGFloat { 14 * scale }
-    private var closeButtonFontSize: CGFloat { 12 * scale }
-
-    static func preferredSize(for config: OverlayConfig, availableWidth: CGFloat) -> NSSize {
-        let baseHeight: CGFloat = config.singleLine ? 92 : 132
-        let baseMaxWidth: CGFloat = 900
-        let width = min(baseMaxWidth * config.size.scale, availableWidth - 80)
-        let height = baseHeight * config.size.scale
-        return NSSize(width: width, height: height)
-    }
-
-    init(frame frameRect: NSRect, config: OverlayConfig) {
-        self.config = config
-        super.init(frame: frameRect)
-        configureView()
-        configureOpaqueBackingView()
-        configureLabels()
-        configureCloseButton()
-        configureLayout()
-        startLoading()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func updateText(current: String, next: String?) {
-        stopLoading()
-        cancelDim()
-        setTitle(current.isEmpty ? " " : current)
-        setSubtitle(next?.isEmpty == false ? next ?? " " : " ")
-    }
-
-    func startLoading(title: String = "Cante") {
-        cancelDim()
-        let resolved = title.isEmpty ? "Cante" : title
-        loadingTitleStem = resolved
-        if !config.singleLine {
-            setTitle(resolved)
-        }
-        updateLoadingText()
-
-        guard loadingTimer == nil else {
-            return
-        }
-
-        let timer = Timer(timeInterval: 0.45, repeats: true) { [weak self] _ in
-            self?.advanceLoadingText()
-        }
-
-        RunLoop.main.add(timer, forMode: .common)
-        loadingTimer = timer
-    }
-
-    func stopLoading() {
-        loadingTimer?.invalidate()
-        loadingTimer = nil
-        loadingStep = 0
-        loadingTitleStem = nil
-    }
-
-    func showNotFound(title: String) {
-        stopLoading()
-        cancelDim()
-        let resolved = title.isEmpty ? "Cante" : title
-
-        if config.singleLine {
-            setTitle("No synced lyrics: \(resolved)")
-        } else {
-            setTitle(resolved)
-            setSubtitle("No synced lyrics found")
-        }
-
-        let timer = Timer(timeInterval: 2.5, repeats: false) { [weak self] _ in
-            self?.dim()
-        }
-
-        RunLoop.main.add(timer, forMode: .common)
-        dimTimer = timer
-    }
-
-    private func configureView() {
-        wantsLayer = true
-        material = .hudWindow
-        blendingMode = .behindWindow
-        state = .active
-        layer?.cornerRadius = cornerRadius
-        layer?.masksToBounds = true
-    }
-
-    private func configureOpaqueBackingView() {
-        opaqueBackingView.wantsLayer = true
-        opaqueBackingView.layer?.backgroundColor = NSColor(srgbRed: 0.06, green: 0.06, blue: 0.07, alpha: 0.92).cgColor
-        opaqueBackingView.layer?.cornerRadius = cornerRadius
-        opaqueBackingView.isHidden = !config.opaqueBackground
-        opaqueBackingView.translatesAutoresizingMaskIntoConstraints = false
-    }
-
-    private func configureLabels() {
-        textLabel.font = .systemFont(ofSize: titleFontSize, weight: .semibold)
-        textLabel.textColor = .white
-        textLabel.alignment = .center
-        textLabel.lineBreakMode = .byWordWrapping
-        textLabel.maximumNumberOfLines = 2
-        textLabel.translatesAutoresizingMaskIntoConstraints = false
-        textLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        applyShadowAttributes(to: textLabel, baseColor: .white)
-
-        subtitleLabel.font = .systemFont(ofSize: subtitleFontSize, weight: .medium)
-        subtitleLabel.textColor = NSColor.white.withAlphaComponent(0.68)
-        subtitleLabel.alignment = .center
-        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        subtitleLabel.isHidden = config.singleLine
-        applyShadowAttributes(to: subtitleLabel, baseColor: NSColor.white.withAlphaComponent(0.68))
-    }
-
-    private func configureCloseButton() {
-        closeButton.target = self
-        closeButton.action = #selector(closeOverlay)
-        closeButton.bezelStyle = .circular
-        closeButton.font = .systemFont(ofSize: closeButtonFontSize, weight: .bold)
-        closeButton.contentTintColor = NSColor.white.withAlphaComponent(0.78)
-        closeButton.toolTip = "Close Cante"
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
-    }
-
-    private func configureLayout() {
-        addSubview(opaqueBackingView)
-        addSubview(textLabel)
-        addSubview(subtitleLabel)
-        addSubview(closeButton)
-
-        var constraints: [NSLayoutConstraint] = [
-            opaqueBackingView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            opaqueBackingView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            opaqueBackingView.topAnchor.constraint(equalTo: topAnchor),
-            opaqueBackingView.bottomAnchor.constraint(equalTo: bottomAnchor),
-
-            textLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: leadingPadding),
-            textLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -trailingPadding),
-            textLabel.topAnchor.constraint(equalTo: topAnchor, constant: topPadding),
-
-            closeButton.topAnchor.constraint(equalTo: topAnchor, constant: closeButtonOffset),
-            closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -closeButtonOffset),
-            closeButton.widthAnchor.constraint(equalToConstant: closeButtonSize),
-            closeButton.heightAnchor.constraint(equalToConstant: closeButtonSize)
-        ]
-
-        if config.singleLine {
-            constraints.append(textLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -bottomPadding))
-        } else {
-            constraints.append(contentsOf: [
-                subtitleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: leadingPadding),
-                subtitleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -trailingPadding),
-                subtitleLabel.topAnchor.constraint(equalTo: textLabel.bottomAnchor, constant: labelGap),
-                subtitleLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -bottomPadding)
-            ])
-        }
-
-        NSLayoutConstraint.activate(constraints)
-    }
-
-    private func setTitle(_ value: String) {
-        if config.textShadow {
-            textLabel.attributedStringValue = makeAttributedString(
-                value,
-                font: textLabel.font ?? .systemFont(ofSize: titleFontSize, weight: .semibold),
-                color: .white
-            )
-        } else {
-            textLabel.stringValue = value
-        }
-    }
-
-    private func setSubtitle(_ value: String) {
-        guard !config.singleLine else {
-            return
-        }
-
-        if config.textShadow {
-            subtitleLabel.attributedStringValue = makeAttributedString(
-                value,
-                font: subtitleLabel.font ?? .systemFont(ofSize: subtitleFontSize, weight: .medium),
-                color: NSColor.white.withAlphaComponent(0.68)
-            )
-        } else {
-            subtitleLabel.stringValue = value
-        }
-    }
-
-    private func makeAttributedString(_ value: String, font: NSFont, color: NSColor) -> NSAttributedString {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        paragraph.lineBreakMode = .byWordWrapping
-
-        return NSAttributedString(
-            string: value,
-            attributes: [
-                .font: font,
-                .foregroundColor: color,
-                .shadow: textShadow(),
-                .paragraphStyle: paragraph
-            ]
-        )
-    }
-
-    private func textShadow() -> NSShadow {
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.85)
-        shadow.shadowOffset = NSSize(width: 0, height: -1)
-        shadow.shadowBlurRadius = 4
-        return shadow
-    }
-
-    private func applyShadowAttributes(to label: NSTextField, baseColor: NSColor) {
-        guard config.textShadow else {
-            return
-        }
-
-        label.attributedStringValue = makeAttributedString(
-            label.stringValue,
-            font: label.font ?? .systemFont(ofSize: subtitleFontSize),
-            color: baseColor
-        )
-    }
-
-    @objc private func closeOverlay() {
-        NSApp.terminate(nil)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.performDrag(with: event)
-    }
-
-    private func cancelDim() {
-        dimTimer?.invalidate()
-        dimTimer = nil
-
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.2
-            animator().alphaValue = 1
-        }
-    }
-
-    private func dim() {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 1.2
-            animator().alphaValue = 0.18
-        }
-    }
-
-    private func advanceLoadingText() {
-        loadingStep = (loadingStep + 1) % 4
-        updateLoadingText()
-    }
-
-    private func updateLoadingText() {
-        let dots = String(repeating: ".", count: loadingStep)
-
-        if config.singleLine {
-            let stem = loadingTitleStem ?? "Cante"
-            setTitle("Loading \(stem)\(dots)")
-        } else {
-            setSubtitle("Loading your lyrics" + dots)
-        }
-    }
-}
-
 final class OverlayController: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
-    private let config = OverlayConfig.load(arguments: CommandLine.arguments)
+    private var config = OverlayConfig.load(arguments: CommandLine.arguments)
+    private var isOverlayVisible = true
     private lazy var lyricsView = LyricsView(frame: .zero, config: config)
+    private var menuBarController: MenuBarController?
+    private var settingsWindowController: SettingsWindowController?
+    private let launchAgentManager = LaunchAgentManager()
     private let inputReader = StandardInputReader(
         logsLines: CommandLine.arguments.contains("--debug-stdin")
     )
@@ -311,7 +26,11 @@ final class OverlayController: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         signalController.start()
+        lyricsView.onCloseRequested = { [weak self] in
+            self?.handleOverlayCloseButton()
+        }
         createOverlayWindow()
+        setupMenuBar()
         startReadingStandardInput()
     }
 
@@ -344,7 +63,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         window.backgroundColor = .clear
         window.isOpaque = false
         window.hasShadow = false
-        window.ignoresMouseEvents = CommandLine.arguments.contains("--click-through")
+        window.ignoresMouseEvents = config.clickThrough
         window.isMovableByWindowBackground = true
         window.level = .screenSaver
         window.collectionBehavior = [
@@ -359,12 +78,138 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         self.window = window
     }
 
+    private func setupMenuBar() {
+        menuBarController = MenuBarController(
+            callbacks: .init(
+                isOverlayVisible: { [weak self] in self?.isOverlayVisible ?? false },
+                currentConfig: { [weak self] in self?.config ?? .defaults },
+                toggleOverlay: { [weak self] in self?.toggleOverlayVisibility() },
+                selectTheme: { [weak self] theme in
+                    self?.updateConfig { $0.theme = theme }
+                },
+                selectSize: { [weak self] size in
+                    self?.updateConfig(resizeWindow: true) { $0.size = size }
+                },
+                toggleSingleLine: { [weak self] in
+                    self?.updateConfig(resizeWindow: true) { $0.singleLine.toggle() }
+                },
+                toggleTextShadow: { [weak self] in
+                    self?.updateConfig { $0.textShadow.toggle() }
+                },
+                toggleClickThrough: { [weak self] in
+                    self?.updateConfig { $0.clickThrough.toggle() }
+                },
+                clearCache: { [weak self] in self?.clearLyricsCache() },
+                openSettings: { [weak self] in self?.openSettings() },
+                quit: { NSApp.terminate(nil) }
+            )
+        )
+    }
+
+    private func handleOverlayCloseButton() {
+        switch config.closeAction {
+        case .hide:
+            setOverlayVisible(false)
+        case .quit:
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func toggleOverlayVisibility() {
+        setOverlayVisible(!isOverlayVisible)
+    }
+
+    private func setOverlayVisible(_ visible: Bool) {
+        isOverlayVisible = visible
+        if visible {
+            window?.orderFrontRegardless()
+        } else {
+            window?.orderOut(nil)
+        }
+        menuBarController?.syncMenuState()
+    }
+
+    private func updateConfig(resizeWindow: Bool = false, _ mutate: (inout OverlayConfig) -> Void) {
+        mutate(&config)
+        lyricsView.applyConfig(config)
+        window?.ignoresMouseEvents = config.clickThrough
+
+        if resizeWindow {
+            resizeOverlayWindowPreservingCenter()
+        }
+
+        do {
+            try config.save()
+        } catch {
+            fputs("cante-overlay: failed to save config: \(error.localizedDescription)\n", stderr)
+        }
+
+        menuBarController?.syncMenuState()
+        settingsWindowController?.refresh(config: config)
+    }
+
+    private func resizeOverlayWindowPreservingCenter() {
+        guard let window else {
+            return
+        }
+
+        let visibleFrame = window.screen?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let newSize = LyricsView.preferredSize(for: config, availableWidth: visibleFrame.width)
+        let oldFrame = window.frame
+
+        var newOrigin = NSPoint(
+            x: oldFrame.midX - newSize.width / 2,
+            y: oldFrame.midY - newSize.height / 2
+        )
+
+        newOrigin.x = min(
+            max(newOrigin.x, visibleFrame.minX + 16),
+            visibleFrame.maxX - newSize.width - 16
+        )
+        newOrigin.y = min(
+            max(newOrigin.y, visibleFrame.minY + 16),
+            visibleFrame.maxY - newSize.height - 16
+        )
+
+        window.setFrame(NSRect(origin: newOrigin, size: newSize), display: true, animate: true)
+    }
+
+    private func clearLyricsCache() {
+        do {
+            try LyricsClient.clearCache()
+            fputs("cante-overlay: cleared lyrics cache\n", stderr)
+        } catch {
+            fputs("cante-overlay: failed to clear lyrics cache: \(error.localizedDescription)\n", stderr)
+        }
+    }
+
+    private func openSettings() {
+        if settingsWindowController == nil {
+            settingsWindowController = SettingsWindowController(
+                config: config,
+                launchAgentManager: launchAgentManager,
+                onCloseActionChanged: { [weak self] closeAction in
+                    self?.updateConfig { $0.closeAction = closeAction }
+                }
+            )
+        }
+
+        settingsWindowController?.showAndFocus(config: config)
+    }
+
     private func startReadingStandardInput() {
         inputReader.start(
             onLine: { [weak self] line in
                 DispatchQueue.main.async {
-                    self?.updateOverlay(with: line)
-                    self?.window?.orderFrontRegardless()
+                    guard let self else {
+                        return
+                    }
+                    self.updateOverlay(with: line)
+                    if self.isOverlayVisible {
+                        self.window?.orderFrontRegardless()
+                    }
                 }
             },
             onEnd: {

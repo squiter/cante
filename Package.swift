@@ -26,6 +26,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "CanteOverlay",
+            dependencies: ["CanteCore"],
             path: "Sources/CanteOverlay"
         ),
         .executableTarget(

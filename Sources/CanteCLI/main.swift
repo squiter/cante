@@ -7,7 +7,7 @@ struct CanteCLI {
     private static var childProcesses: [Process] = []
     private static var signalSources: [DispatchSourceSignal] = []
     private static let supervisorPidPath = "/tmp/cante.pid"
-    private static let version = "0.4.0"
+    private static let version = "0.5.0"
 
     static func main() {
         do {
@@ -152,6 +152,7 @@ struct CanteCLI {
     private static func overlayArguments(from arguments: [String], debug: Bool) -> [String] {
         let passthroughFlags: Set<String> = [
             "--click-through",
+            "--no-click-through",
             "--text-shadow",
             "--no-text-shadow",
             "--opaque",
@@ -167,11 +168,12 @@ struct CanteCLI {
 
             if passthroughFlags.contains(argument) {
                 result.append(argument)
-            } else if argument == "--size", let value = arguments[safe: index + 1] {
+            } else if (argument == "--size" || argument == "--theme"),
+                      let value = arguments[safe: index + 1] {
                 result.append(argument)
                 result.append(value)
                 index += 1
-            } else if argument.hasPrefix("--size=") {
+            } else if argument.hasPrefix("--size=") || argument.hasPrefix("--theme=") {
                 result.append(argument)
             }
 
@@ -289,7 +291,8 @@ struct CanteCLI {
             """
             Usage:
               cante run [--foreground|-f] [--source auto|spotify|now-playing]
-                        [--debug] [--click-through]
+                        [--debug] [--click-through|--no-click-through]
+                        [--theme glass-dark|glass-light|solid-dark|solid-light|clear]
                         [--text-shadow|--no-text-shadow]
                         [--opaque|--no-opaque]
                         [--size small|medium|large]
@@ -299,7 +302,7 @@ struct CanteCLI {
               cante --version
 
             Commands:
-              run          Start synced lyrics in the overlay.
+              run          Start synced lyrics in the overlay with a menu bar item.
                            Detaches by default; output goes to
                            ~/Library/Logs/cante.log. Pass --foreground / -f to
                            keep cante in the current terminal (Ctrl-C stops it).
@@ -311,18 +314,26 @@ struct CanteCLI {
             Overlay options:
               --source <name>                    Music source: auto (default),
                                                  spotify, or now-playing.
-              --text-shadow / --no-text-shadow   Toggle the dark halo around lyric text.
-              --opaque      / --no-opaque        Toggle the opaque dark backdrop.
+              --theme <preset>                   Overlay theme: glass-dark (default),
+                                                 glass-light, solid-dark, solid-light,
+                                                 or clear.
+              --text-shadow / --no-text-shadow   Toggle the halo around lyric text.
+              --opaque      / --no-opaque        Legacy shorthand for solid vs glass.
               --size <preset>                    Scale the overlay (small, medium, large).
               --single-line / --no-single-line   Show only the current lyric line.
+              --click-through / --no-click-through
+                                                 Ignore mouse events on the overlay.
 
-            Persistent defaults can be set in ~/.config/cante/config.json:
+            Persistent defaults are saved to ~/.config/cante/config.json (and updated
+            automatically when you change theme, size, or settings from the menu bar):
               {
                 "overlay": {
-                  "textShadow": true,
-                  "opaqueBackground": false,
+                  "theme": "glass-dark",
+                  "textShadow": false,
                   "size": "medium",
-                  "singleLine": false
+                  "singleLine": false,
+                  "clickThrough": false,
+                  "closeAction": "hide"
                 }
               }
             """

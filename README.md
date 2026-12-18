@@ -78,7 +78,9 @@ cante run --source spotify
 
 By default `cante run` detaches into the background, returns your terminal, and writes output to `~/Library/Logs/cante.log`. The overlay supervisor pid is recorded in `/tmp/cante.pid`.
 
-The overlay can be dragged around the screen. Close it with the `x` button, or from a terminal:
+While running, Cante adds a music note icon to the macOS menu bar so you can toggle the overlay on/off, switch themes and sizes live, toggle single-line / text shadow / click-through modes, clear the lyrics cache, open Settings, or quit Cante.
+
+The overlay can be dragged around the screen. By default, clicking the `x` button hides the overlay while keeping Cante in the menu bar (configurable in **Settings…** to quit Cante instead). To stop everything from a terminal:
 
 ```sh
 cante stop
@@ -114,37 +116,54 @@ Run in click-through mode:
 cante run --click-through
 ```
 
-In click-through mode, the overlay ignores mouse events, so the close button and dragging are disabled. Use `cante stop` to close it.
+In click-through mode, the overlay ignores mouse events, so the close button and dragging are disabled. You can toggle it back off from the menu bar item, or stop Cante with `cante stop`.
+
+## Menu Bar & Settings
+
+Clicking the `♪` icon in the macOS menu bar lets you control Cante without touching the terminal:
+
+- **Show / Hide Overlay** — toggle the lyrics window without stopping playback sync.
+- **Theme** — switch live between `Glass Dark`, `Glass Light`, `Solid Dark`, `Solid Light`, and `Clear` (text-only with shadow).
+- **Size** — resize live between `Small`, `Medium`, and `Large`.
+- **Single-Line Mode**, **Text Shadow**, **Click-Through** — toggle readability and interaction modes live.
+- **Clear Lyrics Cache** — remove cached LRCLIB responses immediately.
+- **Settings…** — choose whether the overlay `x` button hides the overlay or quits Cante, and toggle **Start Cante at login** (manages a user LaunchAgent at `~/Library/LaunchAgents/com.squiter.cante.plist`).
+
+Changes made from the menu bar or Settings are saved automatically to `~/.config/cante/config.json`.
 
 ## Customize The Overlay
 
-A few overlay options let you adjust readability, size, and density:
+Every menu bar option is also available via CLI flags:
 
-- `--text-shadow` adds a dark halo around the lyric text so it stays legible over light wallpapers and white windows.
-- `--opaque` swaps the translucent backdrop for a solid dark panel, removing the blend with whatever is behind the overlay.
+- `--theme glass-dark|glass-light|solid-dark|solid-light|clear` chooses the visual theme. Default is `glass-dark`.
+- `--text-shadow` adds a halo around the lyric text so it stays legible over bright backgrounds.
+- `--opaque` / `--no-opaque` legacy shorthand that switches between solid and glass palettes.
 - `--size small|medium|large` scales the whole overlay — fonts, padding, and box dimensions — together. Default is `medium`.
 - `--single-line` hides the second (next-lyric) line for a more compact box; loading and missing-lyrics status are folded into the main line.
+- `--click-through` ignores mouse events on the overlay.
 
-All toggles default to off and can be forced off with the `--no-*` variant (`--no-text-shadow`, `--no-opaque`, `--no-single-line`):
+All toggles default to off and can be forced off with the `--no-*` variant (`--no-text-shadow`, `--no-opaque`, `--no-single-line`, `--no-click-through`):
 
 ```sh
-cante run --text-shadow --opaque --size small --single-line
+cante run --theme solid-dark --text-shadow --size small --single-line
 ```
 
-To make the choices persistent, create `~/.config/cante/config.json`:
+Persistent defaults live in `~/.config/cante/config.json`:
 
 ```json
 {
   "overlay": {
-    "textShadow": true,
-    "opaqueBackground": false,
+    "theme": "glass-dark",
+    "textShadow": false,
     "size": "medium",
-    "singleLine": false
+    "singleLine": false,
+    "clickThrough": false,
+    "closeAction": "hide"
   }
 }
 ```
 
-CLI flags override the config file, so you can keep persistent defaults and still flip them per-run.
+CLI flags override the config file for that run, and any change made from the menu bar persists back to `config.json`.
 
 ## Behavior
 

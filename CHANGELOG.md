@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+### Added
+
+- macOS menu bar item (`NSStatusItem`) for controlling Cante live: Show/Hide Overlay, Theme selector, Size selector, Single-Line Mode, Text Shadow, Click-Through, Clear Lyrics Cache, Settings…, and Quit Cante.
+- Five overlay themes selectable live from the menu bar or via `--theme`: `glass-dark`, `glass-light`, `solid-dark`, `solid-light`, and `clear`.
+- Settings window to configure the overlay close button (`Hide overlay` vs `Quit Cante`) and **Start Cante at login** via `~/Library/LaunchAgents/com.squiter.cante.plist`.
+- Automatic persistence of menu bar and Settings changes to `~/.config/cante/config.json`, plus `--no-click-through` CLI flag.
+
+### Changed
+
+- Clicking the overlay `x` button now hides the overlay by default while keeping Cante running in the menu bar (configurable back to quitting in Settings).
+
 ## [0.4.0] - 2026-05-22
 
 ### Added
