@@ -61,7 +61,7 @@ release:
 		echo "ERROR: CHANGELOG.md has no entry for $(VERSION)"; exit 1; \
 	fi; \
 	echo "→ Tagging and pushing $$TAG"; \
-	git tag "$$TAG"; \
+	git tag -m "Release $$TAG" "$$TAG"; \
 	git push origin "$$TAG"; \
 	echo "→ Waiting up to $(RELEASE_TIMEOUT_SEC)s for release workflow to publish artifacts"; \
 	DEADLINE=$$(($$(date +%s) + $(RELEASE_TIMEOUT_SEC))); \
