@@ -7,7 +7,7 @@ struct CanteCLI {
     private static var childProcesses: [Process] = []
     private static var signalSources: [DispatchSourceSignal] = []
     private static let supervisorPidPath = "/tmp/cante.pid"
-    private static let version = "0.5.1"
+    private static let version = "0.5.2"
 
     static func main() {
         do {

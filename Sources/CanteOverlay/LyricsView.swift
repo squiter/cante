@@ -4,6 +4,7 @@ import Foundation
 
 final class LyricsView: NSVisualEffectView {
     private enum DisplayState {
+        case idle
         case loading(title: String)
         case lyric(current: String, next: String?)
         case notFound(title: String)
@@ -12,11 +13,11 @@ final class LyricsView: NSVisualEffectView {
     var onCloseRequested: (() -> Void)?
 
     private let textLabel = NSTextField(labelWithString: "Cante")
-    private let subtitleLabel = NSTextField(labelWithString: "Loading your lyrics")
+    private let subtitleLabel = NSTextField(labelWithString: "No music playing")
     private let closeButton = NSButton(title: "x", target: nil, action: nil)
     private let solidBackingView = NSView()
     private var config: OverlayConfig
-    private var displayState: DisplayState = .loading(title: "Cante")
+    private var displayState: DisplayState = .idle
     private var loadingTimer: Timer?
     private var dimTimer: Timer?
     private var loadingStep = 0
@@ -80,7 +81,6 @@ final class LyricsView: NSVisualEffectView {
         super.init(frame: frameRect)
         configureViewHierarchy()
         applyConfig(config)
-        startLoading()
     }
 
     @available(*, unavailable)
@@ -97,6 +97,13 @@ final class LyricsView: NSVisualEffectView {
 
         applyThemeAppearance()
         applyTypographyAndLayout()
+        renderCurrentState()
+    }
+
+    func showIdle() {
+        stopLoading()
+        cancelDim()
+        displayState = .idle
         renderCurrentState()
     }
 
@@ -276,6 +283,13 @@ final class LyricsView: NSVisualEffectView {
 
     private func renderCurrentState() {
         switch displayState {
+        case .idle:
+            if config.singleLine {
+                setTitle("No music playing")
+            } else {
+                setTitle("Cante")
+                setSubtitle("No music playing")
+            }
         case .loading(let title):
             let dots = String(repeating: ".", count: loadingStep)
             if config.singleLine {

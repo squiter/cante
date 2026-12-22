@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-22
+
+### Changed
+
+- Overlay now starts hidden on launch (keeping only the menu bar icon visible) and opens automatically when music starts playing, hiding again when playback stops or pauses.
+
 ## [0.5.1] - 2026-12-18
 
 ### Added

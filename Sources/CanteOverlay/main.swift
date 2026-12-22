@@ -13,7 +13,8 @@ struct OverlayMessage: Decodable {
 final class OverlayController: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
     private var config = OverlayConfig.load(arguments: CommandLine.arguments)
-    private var isOverlayVisible = true
+    private var isOverlayVisible = false
+    private var isHiddenByUser = false
     private lazy var lyricsView = LyricsView(frame: .zero, config: config)
     private var menuBarController: MenuBarController?
     private var settingsWindowController: SettingsWindowController?
@@ -73,7 +74,6 @@ final class OverlayController: NSObject, NSApplicationDelegate {
             .ignoresCycle
         ]
         window.isReleasedWhenClosed = false
-        window.orderFrontRegardless()
 
         self.window = window
     }
@@ -110,6 +110,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
     private func handleOverlayCloseButton() {
         switch config.closeAction {
         case .hide:
+            isHiddenByUser = true
             setOverlayVisible(false)
         case .quit:
             NSApp.terminate(nil)
@@ -117,7 +118,9 @@ final class OverlayController: NSObject, NSApplicationDelegate {
     }
 
     private func toggleOverlayVisibility() {
-        setOverlayVisible(!isOverlayVisible)
+        let nextVisible = !isOverlayVisible
+        isHiddenByUser = !nextVisible
+        setOverlayVisible(nextVisible)
     }
 
     private func centerOverlayHorizontally() {
@@ -217,13 +220,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         inputReader.start(
             onLine: { [weak self] line in
                 DispatchQueue.main.async {
-                    guard let self else {
-                        return
-                    }
-                    self.updateOverlay(with: line)
-                    if self.isOverlayVisible {
-                        self.window?.orderFrontRegardless()
-                    }
+                    self?.updateOverlay(with: line)
                 }
             },
             onEnd: {
@@ -238,20 +235,44 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         guard let data = line.data(using: .utf8),
               let message = try? JSONDecoder().decode(OverlayMessage.self, from: data) else {
             lyricsView.updateText(current: line, next: nil)
+            showOverlayForActivePlayback()
+            return
+        }
+
+        if message.status == "idle" {
+            lyricsView.showIdle()
+            if isOverlayVisible {
+                setOverlayVisible(false)
+            }
             return
         }
 
         if message.status == "loading" {
             lyricsView.startLoading(title: loadingTitle(for: message))
+            showOverlayForActivePlayback()
             return
         }
 
         if message.status == "not_found" {
             lyricsView.showNotFound(title: loadingTitle(for: message))
+            showOverlayForActivePlayback()
             return
         }
 
         lyricsView.updateText(current: message.current ?? "", next: message.next)
+        showOverlayForActivePlayback()
+    }
+
+    private func showOverlayForActivePlayback() {
+        guard !isHiddenByUser else {
+            return
+        }
+
+        if !isOverlayVisible {
+            setOverlayVisible(true)
+        } else {
+            window?.orderFrontRegardless()
+        }
     }
 
     private func loadingTitle(for message: OverlayMessage) -> String {

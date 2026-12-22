@@ -62,7 +62,7 @@ struct CanteSpotify {
         var lines: [LyricLine] = []
         var lastStatusMessage: String?
         var lastPrintedFrame: LyricFrame?
-        var isShowingLoading = false
+        var isIdle = false
         var lyricsUnavailableTrackKey: String?
 
         while true {
@@ -70,13 +70,30 @@ struct CanteSpotify {
                 let snapshot = try SpotifyReader.currentSnapshot()
                 lastStatusMessage = nil
 
+                if printsDebug {
+                    fputs("Spotify: \(snapshot.state) @ \(String(format: "%.2f", snapshot.position))s\n", stderr)
+                }
+
+                guard snapshot.isPlaying, !snapshot.track.isEmpty else {
+                    if !isIdle {
+                        printIdleMessage()
+                        isIdle = true
+                        lastPrintedFrame = nil
+                    }
+
+                    try? await Task.sleep(nanoseconds: UInt64(pollInterval * 1_000_000_000))
+                    continue
+                }
+
+                let resumedFromIdle = isIdle
+                isIdle = false
+
                 if snapshot.trackKey != currentTrackKey {
                     currentTrackKey = snapshot.trackKey
                     lastPrintedFrame = nil
                     lyricsUnavailableTrackKey = nil
                     lines = []
                     printLoadingMessage(track: snapshot.track, artist: snapshot.artist)
-                    isShowingLoading = true
 
                     fputs("Spotify: \(snapshot.artist) - \(snapshot.track)\n", stderr)
 
@@ -93,43 +110,34 @@ struct CanteSpotify {
                         fputs("Lyrics: \(error.localizedDescription)\n", stderr)
                         lyricsUnavailableTrackKey = snapshot.trackKey
                         printNotFoundMessage(track: snapshot.track, artist: snapshot.artist)
-                        isShowingLoading = false
                     }
+                } else if resumedFromIdle, lyricsUnavailableTrackKey == snapshot.trackKey {
+                    printNotFoundMessage(track: snapshot.track, artist: snapshot.artist)
                 }
 
-                if printsDebug {
-                    fputs("Spotify: \(snapshot.state) @ \(String(format: "%.2f", snapshot.position))s\n", stderr)
-                }
-
-                guard snapshot.isPlaying else {
-                    if !isShowingLoading {
-                        printLoadingMessage(track: snapshot.track, artist: snapshot.artist)
-                        isShowingLoading = true
-                    }
-
+                guard lyricsUnavailableTrackKey != snapshot.trackKey else {
                     try? await Task.sleep(nanoseconds: UInt64(pollInterval * 1_000_000_000))
                     continue
                 }
 
-                guard lyricsUnavailableTrackKey != snapshot.trackKey else {
-                    continue
-                }
-
-                if let currentFrame = LyricTimeline.currentFrame(in: lines, at: snapshot.position),
-                   currentFrame != lastPrintedFrame {
-                    printOverlayMessage(
-                        current: currentFrame.current.text,
-                        next: currentFrame.next?.text
-                    )
-                    lastPrintedFrame = currentFrame
-                    isShowingLoading = false
+                if let currentFrame = LyricTimeline.currentFrame(in: lines, at: snapshot.position) {
+                    if currentFrame != lastPrintedFrame {
+                        printOverlayMessage(
+                            current: currentFrame.current.text,
+                            next: currentFrame.next?.text
+                        )
+                        lastPrintedFrame = currentFrame
+                    }
+                } else if resumedFromIdle {
+                    printLoadingMessage(track: snapshot.track, artist: snapshot.artist)
                 }
             } catch {
                 let message = "cante-spotify: \(error.localizedDescription)"
 
-                if !isShowingLoading {
-                    printLoadingMessage(track: nil, artist: nil)
-                    isShowingLoading = true
+                if !isIdle {
+                    printIdleMessage()
+                    isIdle = true
+                    lastPrintedFrame = nil
                 }
 
                 if message != lastStatusMessage {
@@ -234,6 +242,10 @@ enum SpotifyReader {
 func printOverlayMessage(current: String, next: String?) {
     let message = OverlayMessage(status: nil, current: current, next: next, track: nil, artist: nil)
     printMessage(message)
+}
+
+func printIdleMessage() {
+    printMessage(OverlayMessage(status: "idle", current: nil, next: nil, track: nil, artist: nil))
 }
 
 func printLoadingMessage(track: String?, artist: String?) {
