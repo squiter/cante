@@ -30,6 +30,7 @@ final class OverlayController: NSObject, NSApplicationDelegate {
         lyricsView.onCloseRequested = { [weak self] in
             self?.handleOverlayCloseButton()
         }
+        syncLaunchAgentPath()
         createOverlayWindow()
         setupMenuBar()
         startReadingStandardInput()
@@ -199,6 +200,16 @@ final class OverlayController: NSObject, NSApplicationDelegate {
             fputs("cante-overlay: cleared lyrics cache\n", stderr)
         } catch {
             fputs("cante-overlay: failed to clear lyrics cache: \(error.localizedDescription)\n", stderr)
+        }
+    }
+
+    private func syncLaunchAgentPath() {
+        do {
+            if try launchAgentManager.syncExecutablePathIfEnabled() {
+                fputs("cante-overlay: updated LaunchAgent executable path\n", stderr)
+            }
+        } catch {
+            fputs("cante-overlay: failed to sync LaunchAgent path: \(error.localizedDescription)\n", stderr)
         }
     }
 

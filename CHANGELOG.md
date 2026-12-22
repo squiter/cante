@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-22
+
+### Fixed
+
+- Normalize Homebrew Cellar executable paths to the stable `<prefix>/bin/cante` symlink when configuring the LaunchAgent, avoid pinning `.build/` dev paths when Homebrew `cante` is installed, and auto-repair stale LaunchAgent paths on startup.
+
 ## [0.5.2] - 2026-12-22
 
 ### Changed

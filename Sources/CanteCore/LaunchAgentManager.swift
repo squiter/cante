@@ -35,8 +35,25 @@ public struct LaunchAgentManager {
             .appendingPathComponent("cante.log")
     }
 
+    private static let homebrewCandidates = [
+        "/opt/homebrew/bin/cante",
+        "/usr/local/bin/cante"
+    ]
+
     public var isEnabled: Bool {
         FileManager.default.fileExists(atPath: plistURL.path)
+    }
+
+    public func installedExecutablePath() -> String? {
+        guard let data = try? Data(contentsOf: plistURL),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let args = plist["ProgramArguments"] as? [String],
+              let first = args.first,
+              !first.isEmpty else {
+            return nil
+        }
+
+        return first
     }
 
     public func setEnabled(_ enabled: Bool, canteExecutablePath: String? = nil) throws {
@@ -46,6 +63,32 @@ public struct LaunchAgentManager {
         } else {
             try removePlist()
         }
+    }
+
+    @discardableResult
+    public func syncExecutablePathIfEnabled(
+        currentExecutableURL: URL? = Bundle.main.executableURL
+    ) throws -> Bool {
+        guard isEnabled else {
+            return false
+        }
+
+        let resolvedPath = try resolveCanteExecutablePath(currentExecutableURL: currentExecutableURL)
+        let currentPath = installedExecutablePath()
+
+        if currentPath == resolvedPath {
+            return false
+        }
+
+        if Self.isDevBuildPath(resolvedPath),
+           let currentPath,
+           !Self.isDevBuildPath(currentPath),
+           FileManager.default.isExecutableFile(atPath: currentPath) {
+            return false
+        }
+
+        try writePlist(canteExecutablePath: resolvedPath)
+        return true
     }
 
     public func plistDictionary(canteExecutablePath: String) -> [String: Any] {
@@ -59,23 +102,65 @@ public struct LaunchAgentManager {
         ]
     }
 
-    public func resolveCanteExecutablePath() throws -> String {
-        if let siblingURL = Bundle.main.executableURL?
+    public func resolveCanteExecutablePath(
+        currentExecutableURL: URL? = Bundle.main.executableURL,
+        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    ) throws -> String {
+        let siblingPath = currentExecutableURL?
             .deletingLastPathComponent()
-            .appendingPathComponent("cante"),
-           FileManager.default.isExecutableFile(atPath: siblingURL.path) {
-            return siblingURL.path
+            .appendingPathComponent("cante")
+            .path
+
+        if let siblingPath, isExecutable(siblingPath) {
+            if let homebrewBin = Self.normalizedHomebrewBinPath(for: siblingPath, isExecutable: isExecutable) {
+                return homebrewBin
+            }
+
+            if !Self.isDevBuildPath(siblingPath) {
+                return siblingPath
+            }
         }
 
-        let candidates = [
-            "/opt/homebrew/bin/cante",
-            "/usr/local/bin/cante"
-        ]
-        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
+        for path in Self.homebrewCandidates where isExecutable(path) {
             return path
         }
 
+        if let siblingPath, isExecutable(siblingPath) {
+            return siblingPath
+        }
+
         throw LaunchAgentError.canteBinaryNotFound
+    }
+
+    static func normalizedHomebrewBinPath(
+        for executablePath: String,
+        isExecutable: (String) -> Bool
+    ) -> String? {
+        let components = URL(fileURLWithPath: executablePath).standardizedFileURL.pathComponents
+        guard let cellarIndex = components.firstIndex(of: "Cellar"),
+              cellarIndex >= 1,
+              cellarIndex + 1 < components.count,
+              components[cellarIndex + 1] == "cante" else {
+            return nil
+        }
+
+        let prefixComponents = components[..<cellarIndex]
+        let prefixURL = prefixComponents.dropFirst().reduce(URL(fileURLWithPath: "/")) { partial, component in
+            partial.appendingPathComponent(component, isDirectory: true)
+        }
+        let binPath = prefixURL
+            .appendingPathComponent("bin", isDirectory: true)
+            .appendingPathComponent("cante")
+            .path
+
+        return isExecutable(binPath) ? binPath : nil
+    }
+
+    static func isDevBuildPath(_ executablePath: String) -> Bool {
+        URL(fileURLWithPath: executablePath)
+            .standardizedFileURL
+            .pathComponents
+            .contains(".build")
     }
 
     private func writePlist(canteExecutablePath: String) throws {
